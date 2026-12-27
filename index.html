@@ -267,7 +267,7 @@ function actions(c) {
 }
 function drawList() {
   const f = norm($("#find").value);
-  const tri = chats.filter(c => norm(c.title).includes(f)).sort((a,b) => !!b.pinned - !!a.pinned);
+  const tri = chats.filter(c => !c.cadeau && norm(c.title).includes(f)).sort((a,b) => !!b.pinned - !!a.pinned);
   $("#list").replaceChildren(...tri.flatMap(c => {
     const b = el("button", c.id === chat ? "on" : "", c.title);
     if (c.pending) b.prepend(ico("attente"));
@@ -506,11 +506,18 @@ function solde(cout = 0) {
   $("#credits").textContent = compte.plan + " · " + (PLANS[compte.plan] - compte.pris) + " crédits";
   return true;
 }
-const CODES = {"dc6a429ca645746d914e795dc7d4bb503edda879ac183cea7d266c64e8973615":"PRO","64df649ba7b689c40234a84bb282594ccc643215b28a979abb6e8f44209b0ea2":"PRO","1fd5cfaf9b4cae8e6390ece04fbf1a9528c5b2c8c69b0b3e3570e55e2ffdc7fe":"PRO","8f4e6a51b5a9e161e8e6c239c7a818e9e840252e8f2a5709bf148439dbf2b78e":"ULTRA","0edb056b48f15e4b09ed828edd28e3e2a5f367f18e66da74739cd3d399eb3036":"ULTRA","c246a0fbd095936e247652e3b8c703b0bec312d48f9b19cc3c7a6c298b5bf76f":"ULTRA"};
+const CODES = {"b545d416d5cc1eed121616a1eb6fbe06810fdbddaeddc42426013b1667a60c10":"PRO","08fcfe2ed1bea482b55158b026878a0664399f4aa5090be72cc8b533597cbfd8":"PRO","d35df79eca05c1ca9e01679c4f17779862405537da8dfaff367d0c1b3a78a2f7":"PRO","27b047294affa903e6a3af9b16122cd16fe106106b69e8bdd80f26ea2b434308":"PRO","8cbeac2c6890dce5480892e8940da49b63fb516c35fcc86570af315c8d6f74c7":"PRO","d3eae0619bec2ef838aa6e077fe4d35a5c6e6ae2f3fefb28c3b18dec18313d34":"PRO","0804826f3b4e9622fda5424041fbda837ea9e482882ecf79c05ffcf7f968367b":"PRO","ded4ed56108ddf1cc32da5a1e40cba8f80ae4e2ece88034346fc5326250b4913":"PRO","bd70709fd7100202e1d5cb625c6839875cf58110aa11add4536b2145ff2fc8a0":"PRO","2857759e22bb79bf31ab590d44920234844f8c23caa63906c0781aee60575a46":"PRO"};
 async function activer(code) {
   const c = code.trim().toUpperCase() || "X";
   const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(c));
-  let plan = CODES[Array.from(new Uint8Array(h), b => b.toString(16).padStart(2,"0")).join("")];
+  const cle = Array.from(new Uint8Array(h), b => b.toString(16).padStart(2,"0")).join("");
+  let plan = CODES[cle];
+  // usage unique : le premier qui réserve le code le garde, les règles refusent les suivants
+  if (plan) {
+    if (!uid) return "Connexion en cours, réessaie dans 2 secondes.";
+    try { await setDoc(doc(db,"chats","cadeau-" + cle), { owner: uid, title: `Cadeau ${plan} : ${compte.pseudo || "sans pseudo"}`, pending: false, cadeau: true, updated: serverTimestamp() }); }
+    catch { return "Ce cadeau a déjà été utilisé."; }
+  }
   if (!plan) try {
     const ref = doc(db,"codes",c), d = await getDoc(ref);
     if (!d.exists()) return "Code invalide.";
@@ -526,7 +533,7 @@ function cadeau() {
   nom.placeholder = "Ton pseudo Discord (jamais de mot de passe)"; nom.value = compte.pseudo || "";
   b.onclick = async () => {
     if (!nom.value.trim()) return res.textContent = "Écris ton pseudo.";
-    b.disabled = true; res.textContent = await activer(code);
+    b.disabled = true; compte.pseudo = nom.value.trim().slice(0,20); res.textContent = await activer(code);
     if (res.textContent.endsWith("activé !")) { compte.pseudo = nom.value.trim().slice(0,20); solde(); profil(); b.textContent = "Ouvrir TLT IA"; b.onclick = () => { window.history.replaceState(null,"",location.pathname); page.remove(); }; }
     b.disabled = false;
   };
