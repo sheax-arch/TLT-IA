@@ -20,7 +20,7 @@ export default {
     if (env.LIMITE && !(await env.LIMITE.limit({ key: ip })).success)
       return new Response("Trop de demandes, attends une minute", { status: 429, headers: cors });
     try {
-      const { messages, image, voix, images, son, recherche } = await request.json();
+      const { messages, image, voix, images, son, recherche, seed, exact } = await request.json();
       if (recherche) {
         if (!env.TAVILY_KEY) return Response.json({ resultats: [] }, { headers: cors });
         const x = await fetch("https://api.tavily.com/search", { method: "POST",
@@ -39,11 +39,11 @@ export default {
         return Response.json({ audio: v.audio }, { headers: cors });
       }
       if (image) {
-        const prompt = await ecrire(env, [
+        const prompt = exact ? String(image).slice(0, 1500) : await ecrire(env, [
           { role: "system", content: "Turn the request into a short English image prompt, safe for all ages. Reply with the prompt only." },
           { role: "user", content: String(image).slice(0, 500) }]);
-        const r = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
-        return Response.json({ image: r.image }, { headers: cors });
+        const r = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4, ...(Number.isInteger(seed) && { seed }) });
+        return Response.json({ image: r.image, prompt }, { headers: cors });
       }
       const propres = messages.slice(-21).map(m => ({
         role: m.role === "assistant" ? "assistant" : "user",
